@@ -840,8 +840,12 @@ public class MainActivity extends SDLActivity{
             saveSetupDiagnostics();
             dismissSetupProgressDialog();
             activitySetupGate.succeed();
-        } catch (IOException | SecurityException e) {
-            setupDiagnostics.add("Available bytes at failure: " + targetRootFolder.getUsableSpace());
+        } catch (IOException | RuntimeException e) {
+            try {
+                setupDiagnostics.add("Available bytes at failure: " + targetRootFolder.getUsableSpace());
+            } catch (RuntimeException unavailable) {
+                setupDiagnostics.add("Available space could not be queried");
+            }
             showSetupFailure(setupDiagnostics.failure(e));
         }
     }
@@ -991,7 +995,7 @@ public class MainActivity extends SDLActivity{
                         int count;
                         while ((count = in.read(buffer)) != -1) {
                             total += count;
-                            if (total > (1L << 30)) throw new IOException("The selected file exceeds 1 GB");
+                            if (total > (8L << 30)) throw new IOException("The selected file exceeds 8 GB");
                             out.write(buffer, 0, count);
                         }
                     }

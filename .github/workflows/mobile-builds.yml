@@ -53,6 +53,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y $(cat .github/ci/apt-deps.txt)
+      - name: Check Android mod catalog refresh and large-file streaming
+        run: |
+          python3 tests/mod_api_014/run.py --scratch "$RUNNER_TEMP/mod-catalog"
+          python3 tests/mod_api_014/streams.py --scratch "$RUNNER_TEMP/mod-streams"
       - name: Generate ROM-free support archive
         run: |
           cmake -S . -B build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release
