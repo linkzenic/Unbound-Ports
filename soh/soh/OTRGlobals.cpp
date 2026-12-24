@@ -382,6 +382,12 @@ static Ship::Context* CreateStandaloneContext() {
         BTN_CUSTOM_OCARINA_PITCH_UP,
         BTN_CUSTOM_OCARINA_PITCH_DOWN,
         BTN_CUSTOM_JUMP,
+        BTN_CUSTOM_MODIFIER3,
+        BTN_CUSTOM_MODIFIER4,
+        BTN_CUSTOM_MODIFIER5,
+        BTN_CUSTOM_MODIFIER6,
+        BTN_CUSTOM_MODIFIER7,
+        BTN_CUSTOM_MODIFIER8,
     }));
     context->InitControlDeck(controlDeck);
 #if defined(__IOS__) && !defined(__TVOS__)
