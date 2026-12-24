@@ -210,7 +210,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: linkzenic/Unbound-Android-Mods
-          ref: 7d1d2eeb4220787550aba8c9b70d8d2e20ef5173
+          ref: 385cd29a033a295a7625f094758bad216a80630d
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -244,7 +244,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: linkzenic/Unbound-Android-Mods
-          ref: 7d1d2eeb4220787550aba8c9b70d8d2e20ef5173
+          ref: 385cd29a033a295a7625f094758bad216a80630d
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
