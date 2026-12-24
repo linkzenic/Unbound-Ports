@@ -7,6 +7,10 @@ on:
     paths-ignore: ['**/*.md']
   workflow_dispatch:
     inputs:
+      sdk_validation_run:
+        description: Validate all mods against a successful Android app build; no app build or publication
+        type: string
+        default: ''
       android_only:
         description: Build only Android for an Android hotfix
         type: boolean
@@ -25,7 +29,7 @@ concurrency:
 
 jobs:
   support:
-    if: github.repository == 'linkzenic/Unbound-Ports'
+    if: github.repository == 'linkzenic/Unbound-Ports' && inputs.sdk_validation_run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -146,7 +150,7 @@ jobs:
           retention-days: 14
 
   apple:
-    if: github.event_name != 'workflow_dispatch' || !inputs.android_only
+    if: inputs.sdk_validation_run == '' && (github.event_name != 'workflow_dispatch' || !inputs.android_only)
     needs: support
     runs-on: macos-15
     timeout-minutes: 120
@@ -190,3 +194,97 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
+  mod-discover:
+    if: github.repository == 'linkzenic/Unbound-Ports' && github.actor == 'linkzenic' && inputs.sdk_validation_run != ''
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.discover.outputs.matrix }}
+      count: ${{ steps.discover.outputs.count }}
+      has_work: ${{ steps.discover.outputs.has_work }}
+      host_commit: ${{ steps.discover.outputs.host_commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: linkzenic/Unbound-Android-Mods
+          ref: 7d1d2eeb4220787550aba8c9b70d8d2e20ef5173
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - name: Verify exact app and SDK artifacts before compiling mods
+        id: discover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_RUN: ${{ inputs.sdk_validation_run }}
+        run: python tools/pipeline.py discover --candidate-run "$SDK_RUN" --output work/discovery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-Mod-Validation-Inputs
+          path: work/discovery/
+          retention-days: 7
+          if-no-files-found: error
+  mod-build:
+    needs: mod-discover
+    if: needs.mod-discover.outputs.has_work == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.mod-discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: linkzenic/Unbound-Android-Mods
+          ref: 7d1d2eeb4220787550aba8c9b70d8d2e20ef5173
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: linkzenic/Unbound-Ports
+          ref: ${{ needs.mod-discover.outputs.host_commit }}
+          path: external/host
+          submodules: true
+          persist-credentials: false
+          filter: blob:none
+      - uses: actions/download-artifact@v4
+        with:
+          name: Android-Mod-Validation-Inputs
+          path: work/discovery
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Android compiler and analyzers
+        run: |
+          python -m pip install -r requirements.txt semgrep==1.146.0
+          sudo apt-get update -qq
+          sudo apt-get install -y ninja-build cppcheck
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.0.10792818" >> "$GITHUB_ENV"
+      - name: Check compatibility helpers and analyzer staging coverage
+        run: python -m unittest discover -s tests -v
+      - name: Compile and validate with the exact candidate SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BATCH: ${{ matrix.batch }}
+          COUNT: ${{ needs.mod-discover.outputs.count }}
+        run: |
+          python tools/pipeline.py build --plan work/discovery/plan.json \
+            --batch "$BATCH" --count "$COUNT" --workspace "$(pwd)/work/batch" \
+            --headers "$(pwd)/external/host" --ndk "$ANDROID_NDK_HOME"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-Validated-Mods-${{ matrix.batch }}
+          path: |
+            work/batch/out/
+            work/batch/runtime.log
+          retention-days: 14
+          if-no-files-found: error
