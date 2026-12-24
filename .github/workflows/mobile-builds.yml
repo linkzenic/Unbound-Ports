@@ -40,6 +40,7 @@ jobs:
       - name: Check source privacy and controller regressions
         run: |
           python3 -m unittest discover -s tests/android_mod_sdk
+          python3 tests/android_lifecycle/run.py --scratch "$RUNNER_TEMP/android-lifecycle"
           cmake -P CMake/ControllerHudInputSupport.cmake
           cmake -P CMake/DualScreenRenderSupport.cmake
           python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"

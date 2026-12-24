@@ -186,7 +186,7 @@
   },
   "application_version": {
     "version": "0.13.14",
-    "build_number": 53,
+    "build_number": 54,
     "channel": "beta.7"
   },
   "last_platform_update": {
@@ -269,6 +269,11 @@
     "from": "608ebc7b89d985484d43fb2b344f9f072aaaeb16",
     "to": "94fd2e3e09212cde2e7be54c7cf6b942de26fb2d",
     "scope": "0.13.13/0.13.14 engine and mod API changes, preserving mobile platform support, bundled Missing Link caller scopes and manual jump button identity",
-    "validation": "pending Android build and device checks"
+    "validation": "ARM64 engine build passed; all 120 Android mods passed build/static validation; Odin signed Turbo update/load and five-save hash preservation passed. Final Java setup and exit-lifecycle APK checks pending."
+  },
+  "android_exit_lifecycle": {
+    "build": 54,
+    "scope": "End the process after an explicit completed SDL shutdown, preserving background/file-picker and configuration paths",
+    "validation": "Production onDestroy regression passed for explicit finish, display/no-display, recreation and incomplete shutdown; Android device checks pending."
   }
 }

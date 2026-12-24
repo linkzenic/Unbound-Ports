@@ -1159,6 +1159,12 @@ public class MainActivity extends SDLActivity{
         if (dualScreen != null) dualScreen.pause();
         activitySetupGate.close();
         super.onDestroy();
+        // SDL has joined the native game thread and flushed its state. Its engine
+        // globals cannot safely start a second game in this same process.
+        // A real exit needs a fresh process; backgrounding and pickers do not.
+        if (isFinishing() && !isChangingConfigurations()) {
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
     }
 
     @Override
