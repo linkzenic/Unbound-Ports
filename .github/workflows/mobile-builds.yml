@@ -43,6 +43,7 @@ jobs:
           python3 tests/android_lifecycle/run.py --scratch "$RUNNER_TEMP/android-lifecycle"
           cmake -P CMake/ControllerHudInputSupport.cmake
           cmake -P CMake/DualScreenRenderSupport.cmake
+          c++ -std=c++17 -Ilibultraship/include -fsyntax-only tests/android_fast3d/address_checks.cpp
           python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"
           python3 tests/controller_hud/mixed_controllers.py --scratch "$RUNNER_TEMP/controllers"
           python3 tests/controller_hud/touch_items.py --scratch "$RUNNER_TEMP/items"
