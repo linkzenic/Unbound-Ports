@@ -49,6 +49,7 @@ jobs:
           python3 tests/controller_hud/touch_items.py --scratch "$RUNNER_TEMP/items"
           python3 tests/controller_hud/gyro_defaults.py --scratch "$RUNNER_TEMP/gyro-defaults"
           python3 tests/first_person_gyro/run.py
+          python3 tests/animation_lookup/run.py
           python3 tests/android_touch_hud/ios_face_buttons.py --scratch "$RUNNER_TEMP/touch"
           c++ -std=c++17 -I. tests/controller_hud/dual_screen.cpp -o "$RUNNER_TEMP/dual-screen-check"
           "$RUNNER_TEMP/dual-screen-check"
