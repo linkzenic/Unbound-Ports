@@ -69,6 +69,11 @@ Unbound downloads the selected game's patch from its creators and builds the O2R
 
 Save in-game before closing the app or changing mods. Before updating, back up your data folder, especially `Save`, settings, and user mods. Install a compatible update over the existing app rather than uninstalling it first.
 
+Unbound checks [GitHub Releases](https://github.com/linkzenic/Unbound-Ports/releases) in the background at launch. This includes beta releases. An alert appears only for a newer installer for your platform. If you're offline, you can keep playing.
+
+- **Android:** Choose **Download**, save your game, then choose **Install**. The app verifies the APK's SHA-256, package name, newer build number, version and signing certificate. Android may ask you to allow installs from Unbound. Return to the app and confirm **Update** in the system installer. If the check fails, keep your existing installation and saves.
+- **iOS and tvOS:** The alert tells you when a new IPA is available. Update with your usual sideloading tool. On iOS, **View release** opens the download page.
+
 For bugs, open an [issue here](https://github.com/linkzenic/Unbound-Ports/issues). Include your device, Android version, app version, enabled mods, and what happened. Logs are in your data folder’s `logs` directory.
 
 ## Credits

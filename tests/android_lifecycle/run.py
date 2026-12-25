@@ -41,6 +41,10 @@ class NativeActivity {
     }
 }
 class Harness extends NativeActivity {
+    final AutoCloseableUpdate appUpdate = new AutoCloseableUpdate();
+    static class AutoCloseableUpdate {
+        void close() { Events.values.add("close-update"); }
+    }
     static class DualScreen {
         void pause() { Events.values.add("pause-display"); }
     }
@@ -64,17 +68,17 @@ CALLBACK
             throw new AssertionError(Events.values.toString());
     }
     public static void main(String[] args) {
-        check(true, false, false, true, "pause-display", "close-setup",
+        check(true, false, false, true, "pause-display", "close-update", "close-setup",
               "native-shutdown-start", "native-shutdown-complete", "exit-process");
-        check(true, false, false, false, "close-setup", "native-shutdown-start",
+        check(true, false, false, false, "close-update", "close-setup", "native-shutdown-start",
               "native-shutdown-complete", "exit-process");
-        check(false, false, false, true, "pause-display", "close-setup",
+        check(false, false, false, true, "pause-display", "close-update", "close-setup",
               "native-shutdown-start", "native-shutdown-complete");
-        check(true, true, false, true, "pause-display", "close-setup",
+        check(true, true, false, true, "pause-display", "close-update", "close-setup",
               "native-shutdown-start", "native-shutdown-complete");
-        check(false, true, false, true, "pause-display", "close-setup",
+        check(false, true, false, true, "pause-display", "close-update", "close-setup",
               "native-shutdown-start", "native-shutdown-complete");
-        check(true, false, true, true, "pause-display", "close-setup", "native-shutdown-start");
+        check(true, false, true, true, "pause-display", "close-update", "close-setup", "native-shutdown-start");
         System.out.println("PASS: exit waits for native shutdown; recreation and background state preserved");
     }
 }

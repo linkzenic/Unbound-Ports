@@ -60,6 +60,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y $(cat .github/ci/apt-deps.txt)
+      - name: Check mobile release selection and Android download integrity
+        run: |
+          c++ -std=c++17 -I. tests/mobile_updates/releases.cpp -o "$RUNNER_TEMP/release-check"
+          "$RUNNER_TEMP/release-check"
+          javac -d "$RUNNER_TEMP" Android/app/src/main/java/com/dishii/soh/UpdateTransfer.java tests/mobile_updates/Integrity.java
+          java -cp "$RUNNER_TEMP" com.dishii.soh.Integrity
       - name: Check Android mod catalog refresh and large-file streaming
         run: |
           python3 tests/mod_api_014/run.py --scratch "$RUNNER_TEMP/mod-catalog"

@@ -22,6 +22,7 @@
 #include "ResourceManagerHelpers.h"
 #if defined(__IOS__)
 #include "ios/SOHiCloudSync.h"
+#include "ios/MobileUpdate.h"
 #endif
 #if defined(__IOS__) && !defined(__TVOS__)
 #include "ios/SOHNearbySync.h"
@@ -2129,6 +2130,9 @@ extern "C" void InitOTR(int argc, char* argv[]) {
 #endif
 
     OTRGlobals::Instance->Initialize();
+#if defined(__IOS__)
+    UnboundCheckForUpdate();
+#endif
     CustomMessageManager::Instance = new CustomMessageManager();
     ItemTableManager::Instance = new ItemTableManager();
     GameInteractor::Instance = new GameInteractor();
