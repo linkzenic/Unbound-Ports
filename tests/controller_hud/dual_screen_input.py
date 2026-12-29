@@ -33,7 +33,14 @@ class KeyEvent {
     int getRepeatCount() { return 0; }
     int getSource() { return InputDevice.SOURCE_GAMEPAD; }
 }
-class MotionEvent { float axis; MotionEvent(float axis) { this.axis = axis; } }
+class MotionEvent {
+    static final int ACTION_MOVE = 2, AXIS_X = 0, AXIS_Z = 11;
+    float axis;
+    MotionEvent(float axis) { this.axis = axis; }
+    boolean isFromSource(int source) { return source == InputDevice.SOURCE_JOYSTICK; }
+    int getActionMasked() { return ACTION_MOVE; }
+    float getAxisValue(int id) { return id == AXIS_X ? axis : 0; }
+}
 class Parent {
     int held = 0; float axis = 0;
     public boolean dispatchKeyEvent(KeyEvent event) {
@@ -51,6 +58,11 @@ class Panel {
 }
 public class RouteCheck extends Parent {
     Panel dualScreen = new Panel();
+    boolean touchControlsMenuVisible;
+    boolean nativeSettingsShortcut(int code) { return false; }
+    void settingsTriggers(MotionEvent event) {}
+    float menuAxis;
+    void nativeMenuStick(float x, float rightX) { menuAxis = x; }
     int menuOpens;
     void nativeGamepadBackPressed() { menuOpens++; }
     METHODS
@@ -60,6 +72,7 @@ public class RouteCheck extends Parent {
         app.dispatchKeyEvent(new KeyEvent(0, 96));
         require(app.held == 1);
         app.dispatchGenericMotionEvent(new MotionEvent(.8f));
+        require(app.menuAxis == .8f);
         app.dualScreen.capture = true;
         app.dispatchKeyEvent(new KeyEvent(1, 96));
         require(app.held == 0); // A held before opening the panel must be released in SDL.
@@ -67,7 +80,7 @@ public class RouteCheck extends Parent {
         require(app.held == 0); // New panel actions never become gameplay button presses.
         app.dispatchKeyEvent(new KeyEvent(1, 97));
         app.dispatchGenericMotionEvent(new MotionEvent(0));
-        require(app.axis == 0); // Returning the navigation stick to neutral must reach SDL.
+        require(app.axis == 0 && app.menuAxis == 0); // Returning the navigation stick to neutral must reach SDL.
         app.dispatchKeyEvent(new KeyEvent(0, 109));
         require(app.menuOpens == 0);
         app.dispatchKeyEvent(new KeyEvent(1, 109));
