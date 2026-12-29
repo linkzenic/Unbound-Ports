@@ -33,13 +33,13 @@
 #include <libultraship/bridge/gfxdebuggerbridge.h>
 #include <libultraship/bridge/windowbridge.h>
 #include <ship/Context.h>
-#ifdef __ANDROID__
-#include "soh/AndroidSetupTiming.h"
-#include "soh/SohGui/AndroidPopupLayout.h"
 #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 #include "soh/SohGui/MobileMenuPalette.h"
 #include "soh/SohGui/MobileMenuPreference.h"
 #endif
+#ifdef __ANDROID__
+#include "soh/AndroidSetupTiming.h"
+#include "soh/SohGui/AndroidPopupLayout.h"
 #include <ship/port/mobile/MobileImpl.h>
 #include <SDL2/SDL.h>
 #include <jni.h>
