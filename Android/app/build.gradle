@@ -15,6 +15,9 @@ else {
 }
 
 android {
+    // SevenZ uses Commons Codec, but the app never performs phonetic name matching.
+    packaging.resources.excludes += "org/apache/commons/codec/language/bm/**"
+
     ndkVersion "26.0.10792818"
     namespace 'com.dishii.soh'
     compileSdkVersion 31
