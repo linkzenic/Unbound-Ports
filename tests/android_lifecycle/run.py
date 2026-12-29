@@ -41,6 +41,9 @@ class NativeActivity {
     }
 }
 class Harness extends NativeActivity {
+    boolean touchControlsMenuVisible, leftTriggerHeld = true, rightTriggerHeld = true;
+    boolean stickReset;
+    void nativeMenuStick(float x, float rightX) { stickReset = x == 0 && rightX == 0; }
     final AutoCloseableUpdate appUpdate = new AutoCloseableUpdate();
     static class AutoCloseableUpdate {
         void close() { Events.values.add("close-update"); }
@@ -58,12 +61,15 @@ CALLBACK
                       String... expected) {
         Harness activity = new Harness();
         activity.finishing = finishing;
+        activity.touchControlsMenuVisible = display;
         activity.changing = changing;
         activity.failShutdown = fail;
         if (!display) activity.dualScreen = null;
         Events.values.clear();
         try { activity.onDestroy(); }
         catch (IllegalStateException e) { if (!fail) throw e; }
+        if (activity.stickReset != display || activity.leftTriggerHeld || activity.rightTriggerHeld)
+            throw new AssertionError("Controller state persisted after shutdown");
         if (!Events.values.equals(List.of(expected)))
             throw new AssertionError(Events.values.toString());
     }
