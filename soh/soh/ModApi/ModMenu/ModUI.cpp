@@ -4,6 +4,7 @@
 
 #include "soh/SohGui/SohGui.hpp"
 #include "soh/SohGui/UIWidgets.hpp"
+#include "soh/SohGui/SettingsSlider.h"
 
 static bool ValidTextFlags(uint32_t flags) {
     constexpr uint32_t callbacks = ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackHistory |
@@ -132,7 +133,7 @@ bool ModUI_SliderInt(const char* label, int32_t* value, int32_t minimum, int32_t
         return false;
     }
     UIWidgets::PushStyleSlider(THEME_COLOR);
-    const bool changed = ImGui::SliderInt(label, value, minimum, maximum);
+    const bool changed = UIWidgets::SettingsSlider(label, value, minimum, maximum, "%d");
     UIWidgets::PopStyleSlider();
     return changed;
 }
@@ -149,7 +150,7 @@ bool ModUI_DragInt(const char* label, int32_t* value, float speed, int32_t minim
 
 bool ModUI_SliderIntN(const char* label, int32_t* values, int32_t count, int32_t minimum, int32_t maximum) {
     return label && values && count > 0 && count <= 4 && minimum <= maximum &&
-           ImGui::SliderScalarN(label, ImGuiDataType_S32, values, count, &minimum, &maximum);
+           ImGui::SliderScalarN(label, ImGuiDataType_S32, values, count, &minimum, &maximum, nullptr, ImGuiSliderFlags_NoInput);
 }
 
 bool ModUI_SliderFloat(const char* label, float* value, float minimum, float maximum) {
@@ -157,7 +158,7 @@ bool ModUI_SliderFloat(const char* label, float* value, float minimum, float max
         return false;
     }
     UIWidgets::PushStyleSlider(THEME_COLOR);
-    const bool changed = ImGui::SliderFloat(label, value, minimum, maximum);
+    const bool changed = UIWidgets::SettingsSlider(label, value, minimum, maximum, "%.3f");
     UIWidgets::PopStyleSlider();
     return changed;
 }
@@ -174,7 +175,7 @@ bool ModUI_DragFloat(const char* label, float* value, float speed, float minimum
 
 bool ModUI_SliderFloatN(const char* label, float* values, int32_t count, float minimum, float maximum) {
     return label && values && count > 0 && count <= 4 && minimum <= maximum &&
-           ImGui::SliderScalarN(label, ImGuiDataType_Float, values, count, &minimum, &maximum);
+           ImGui::SliderScalarN(label, ImGuiDataType_Float, values, count, &minimum, &maximum, nullptr, ImGuiSliderFlags_NoInput);
 }
 bool ModUI_ColorEdit3(const char* label, float* rgba, uint32_t flags) {
     return label && rgba && ImGui::ColorEdit3(label, rgba, flags);

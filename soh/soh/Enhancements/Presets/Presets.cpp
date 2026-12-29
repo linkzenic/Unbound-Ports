@@ -221,6 +221,14 @@ nlohmann::json applyPresetToBlocks(std::string presetName, nlohmann::json blocks
     return blocks;
 }
 
+#ifdef __TVOS__
+std::vector<std::string> GetAllPresetNames() {
+    std::vector<std::string> names;
+    for (const auto& [name, preset] : presets) names.push_back(name);
+    return names;
+}
+#endif
+
 std::vector<std::pair<std::string, std::string>> GetSpeedrunPresets() {
     static const std::string prefix = "Speedrun - ";
     std::vector<std::pair<std::string, std::string>> found;

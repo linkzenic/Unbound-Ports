@@ -11,6 +11,7 @@
 #include "soh/SohGui/SohGui.hpp"
 #include "soh/cvar_prefixes.h"
 #include "soh/SohGui/UIWidgets.hpp"
+#include "soh/SohGui/SettingsSlider.h"
 #if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
 #include <ship/config/ConsoleVariable.h>
 #include <ship/controller/controldevice/controller/mapping/sdl/SDLGyroMapping.h>
@@ -383,7 +384,7 @@ void SohInputEditorWindow::DrawButtonLineEditMappingButton(uint8_t port, N64Butt
                 }
                 ImGui::SameLine(0.0f, 0.0f);
                 ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-                if (ImGui::SliderInt(StringHelper::Sprintf("##Stick Axis Threshold%s", id.c_str()).c_str(),
+                if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##Stick Axis Threshold%s", id.c_str()).c_str(),
                                      &stickAxisThreshold, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
                     globalSettings->SetStickAxisThresholdPercentage(stickAxisThreshold);
                     globalSettings->SaveToConfig();
@@ -421,7 +422,7 @@ void SohInputEditorWindow::DrawButtonLineEditMappingButton(uint8_t port, N64Butt
                 }
                 ImGui::SameLine(0.0f, 0.0f);
                 ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-                if (ImGui::SliderInt(StringHelper::Sprintf("##Trigger Axis Threshold%s", id.c_str()).c_str(),
+                if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##Trigger Axis Threshold%s", id.c_str()).c_str(),
                                      &triggerAxisThreshold, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
                     globalSettings->SetTriggerAxisThresholdPercentage(triggerAxisThreshold);
                     globalSettings->SaveToConfig();
@@ -697,7 +698,7 @@ void SohInputEditorWindow::DrawStickSection(uint8_t port, uint8_t stick, int32_t
         }
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-        if (ImGui::SliderInt(StringHelper::Sprintf("##Sensitivity%d", id).c_str(), &sensitivityPercentage, 0, 200,
+        if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##Sensitivity%d", id).c_str(), &sensitivityPercentage, 0, 200,
                              "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
             controllerStick->SetSensitivity(sensitivityPercentage);
         }
@@ -736,7 +737,7 @@ void SohInputEditorWindow::DrawStickSection(uint8_t port, uint8_t stick, int32_t
         }
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-        if (ImGui::SliderInt(StringHelper::Sprintf("##Deadzone%d", id).c_str(), &deadzonePercentage, 0, 100, "%d%%",
+        if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##Deadzone%d", id).c_str(), &deadzonePercentage, 0, 100, "%d%%",
                              ImGuiSliderFlags_AlwaysClamp)) {
             controllerStick->SetDeadzone(deadzonePercentage);
         }
@@ -774,7 +775,7 @@ void SohInputEditorWindow::DrawStickSection(uint8_t port, uint8_t stick, int32_t
         }
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-        if (ImGui::SliderInt(StringHelper::Sprintf("##NotchProximityThreshold%d", id).c_str(), &notchSnapAngle, 0, 45,
+        if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##NotchProximityThreshold%d", id).c_str(), &notchSnapAngle, 0, 45,
                              "%d°", ImGuiSliderFlags_AlwaysClamp)) {
             controllerStick->SetNotchSnapAngle(notchSnapAngle);
         }
@@ -945,7 +946,7 @@ void SohInputEditorWindow::DrawRumbleSection(uint8_t port) {
             }
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-            if (ImGui::SliderInt(StringHelper::Sprintf("##Small Motor Intensity%s", id.c_str()).c_str(),
+            if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##Small Motor Intensity%s", id.c_str()).c_str(),
                                  &smallMotorIntensity, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
                 mapping->SetHighFrequencyIntensity(smallMotorIntensity);
                 mapping->SaveToConfig();
@@ -988,7 +989,7 @@ void SohInputEditorWindow::DrawRumbleSection(uint8_t port) {
             }
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-            if (ImGui::SliderInt(StringHelper::Sprintf("##Large Motor Intensity%s", id.c_str()).c_str(),
+            if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##Large Motor Intensity%s", id.c_str()).c_str(),
                                  &largeMotorIntensity, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
                 mapping->SetLowFrequencyIntensity(largeMotorIntensity);
                 mapping->SaveToConfig();
@@ -1284,9 +1285,9 @@ void SohInputEditorWindow::DrawGyroSection(uint8_t port) {
             int vertical = CVarGetInteger((gainKey + "VerticalSensitivity").c_str(), 100);
 #endif
             ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160));
-            bool changed = ImGui::SliderInt("Horizontal", &horizontal, 0, 300, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+            bool changed = UIWidgets::SettingsSlider("Horizontal", &horizontal, 0, 300, "%d%%", ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160));
-            changed |= ImGui::SliderInt("Vertical", &vertical, 0, 300, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+            changed |= UIWidgets::SettingsSlider("Vertical", &vertical, 0, 300, "%d%%", ImGuiSliderFlags_AlwaysClamp);
             if (changed) {
                 CVarSetInteger((gainKey + "HorizontalSensitivity").c_str(), horizontal);
                 CVarSetInteger((gainKey + "VerticalSensitivity").c_str(), vertical);
@@ -1309,7 +1310,7 @@ void SohInputEditorWindow::DrawGyroSection(uint8_t port) {
         }
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetNextItemWidth(SCALE_IMGUI_SIZE(160.0f));
-        if (ImGui::SliderInt(StringHelper::Sprintf("##GyroSensitivity%s", id.c_str()).c_str(), &sensitivity, 0, 100,
+        if (UIWidgets::SettingsSlider(StringHelper::Sprintf("##GyroSensitivity%s", id.c_str()).c_str(), &sensitivity, 0, 100,
                              "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
             mapping->SetSensitivity(sensitivity);
             mapping->SaveToConfig();

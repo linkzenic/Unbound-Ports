@@ -275,5 +275,14 @@
     "build": 54,
     "scope": "End the process after an explicit completed SDL shutdown, preserving background/file-picker and configuration paths",
     "validation": "Production onDestroy regression passed for explicit finish, display/no-display, recreation and incomplete shutdown; Android device checks pending."
+  },
+  "mobile_menu_port": {
+    "release": "v9.3.3-ports.5",
+    "commit": "9057c7c4b214c02800555c7099fa942d5eb170da",
+    "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.3-ports.5",
+    "checked_on": "2026-12-27",
+    "scope": "Native tvOS settings and remote navigation plus Android and iOS touch menu, dialogs, classic colors and optional Swipe Free Look. Keep NEI-Store, registered mod pages, archive load order and ROM hacks on their original widgets inside Mods. Preserve the Unbound engine, mod ABI, updater and dual-screen routing.",
+    "pending": "Physical Apple controller checks and live store installs. Other renderer and setup changes remain outside this selective port.",
+    "validation": "Local debug ARM64 APK built. Offline Android emulator: NEI-Store page, Turbo custom widgets, Classic switch, persisted Swipe mode, and camera rotation and stationary hold in Kokiri Forest. Touch controls, dual screen, routing and palette tests passed. Native tvOS simulator boot and 39 settings pages checked."
   }
 }

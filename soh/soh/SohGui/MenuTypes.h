@@ -251,6 +251,7 @@ struct disabledInfo {
 // the sidebar, but still separate the window into 3 columns and display only in the first column
 struct SidebarEntry {
     uint32_t columnCount;
+    bool registeredByMod = false;
     std::vector<std::vector<WidgetInfo>> columnWidgets;
 };
 

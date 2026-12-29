@@ -138,6 +138,14 @@ public class MainActivity extends SDLActivity{
         return missingLinkHdPlan;
     }
 
+    public void showOotReloadedDownload() {
+        runOnUiThread(() -> MissingLinkHdDialog.showReloaded(this, getTargetRootFolder()));
+    }
+
+    public String getOotReloadedPack() {
+        return OotReloaded.installed(getTargetRootFolder());
+    }
+
     public void showMissingLinkHdDownload() {
         runOnUiThread(() -> {
             try { MissingLinkHdDialog.show(this, getTargetRootFolder(), getMissingLinkHdPlan()); }
@@ -1155,6 +1163,20 @@ public class MainActivity extends SDLActivity{
     // Signals C++ that the gamepad BACK/SELECT button was pressed, bypassing SDL.
     public native void nativeGamepadBackPressed();
     // Injects a directional menu nav key: dir 0=up 1=down 2=left 3=right.
+    private native void nativeMenuStick(float x, float rightX);
+    private native boolean nativeSettingsShortcut(int code);
+    private boolean leftTriggerHeld, rightTriggerHeld;
+
+    private void settingsTriggers(MotionEvent event) {
+        // Android pads can expose the same trigger as a button, a brake or a gas pedal.
+        float left = Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE));
+        float right = Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS));
+        if (!leftTriggerHeld && left >= .55f) nativeSettingsShortcut(KeyEvent.KEYCODE_BUTTON_L2);
+        if (!rightTriggerHeld && right >= .55f) nativeSettingsShortcut(KeyEvent.KEYCODE_BUTTON_R2);
+        leftTriggerHeld = left >= (leftTriggerHeld ? .30f : .55f);
+        rightTriggerHeld = right >= (rightTriggerHeld ? .30f : .55f);
+    }
+
     public native void nativeMenuNavKey(int dir, boolean pressed);
 
     public void SetFirstPersonAimingActive(boolean active) {
@@ -1163,6 +1185,8 @@ public class MainActivity extends SDLActivity{
 
     @Override
     protected void onDestroy() {
+        if (touchControlsMenuVisible) nativeMenuStick(0, 0);
+        leftTriggerHeld = rightTriggerHeld = false;
         if (dualScreen != null) dualScreen.pause();
         appUpdate.close();
         activitySetupGate.close();
@@ -1218,6 +1242,7 @@ public class MainActivity extends SDLActivity{
             // SDL loses controller tracking after activity transitions; catch BACK at the activity level.
             boolean isGamepad = (event.getSource() & android.view.InputDevice.SOURCE_GAMEPAD) != 0
                              || (event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK) != 0;
+            if (isGamepad && nativeSettingsShortcut(keyCode)) return true;
             if (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT ||
                     (keyCode == KeyEvent.KEYCODE_BACK && isGamepad)) {
                 nativeGamepadBackPressed();
@@ -1228,6 +1253,12 @@ public class MainActivity extends SDLActivity{
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        // Some handhelds deliver stick events to the Activity even when SDL cannot
+        // poll the device. Keep SDL's normal delivery for gameplay and bindings.
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            nativeMenuStick(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Z));
+            if (touchControlsMenuVisible) settingsTriggers(event);
+        }
         if (dualScreen != null && dualScreen.motion(event)) {
             // Keep SDL's physical stick/hat state current; native gameplay input is gated while assigning.
             super.dispatchGenericMotionEvent(event);
@@ -1293,6 +1324,17 @@ public class MainActivity extends SDLActivity{
         if (direction >= 0) nativeMenuNavKey(direction, down);
     }
     native boolean integratedRightStick(int x, int y);
+    private native boolean touchLookDelta(float x, float y);
+    private native void cancelLookDelta();
+    private float lastLookX, lastLookY;
+    void beginLook(float x, float y) { lastLookX = x; lastLookY = y; }
+    boolean moveLook(View view, float x, float y) {
+        View screen = view.getRootView();
+        float edge = Math.max(1, Math.min(screen.getWidth(), screen.getHeight()));
+        float dx = (x - lastLookX) / edge, dy = (y - lastLookY) / edge;
+        beginLook(x, y);
+        return !mIsAiming && touchLookDelta(dx, dy);
+    }
     void integratedLook(float x, float y, boolean active) {
         if (integratedRightStick(active ? Math.round(x*85) : 0, active ? Math.round(-y*85) : 0)) {
             resetRightTouch(); integratedLookHeld = false; return;
@@ -1435,6 +1477,8 @@ public class MainActivity extends SDLActivity{
                 overlayView.dispatchTouchEvent(cancel);
                 cancel.recycle();
             }
+            nativeMenuStick(0, 0);
+            leftTriggerHeld = rightTriggerHeld = false;
             touchControlsMenuVisible = visible;
             applyTouchControlsVisibility();
         });
@@ -1755,6 +1799,7 @@ public class MainActivity extends SDLActivity{
                         if (rightStickPointerId == MotionEvent.INVALID_POINTER_ID) {
                             int pointerIndex = event.getActionIndex();
                             rightStickPointerId = event.getPointerId(pointerIndex);
+                            beginLook(event.getX(pointerIndex), event.getY(pointerIndex));
                             boolean floating = preferences.getBoolean("touchRightStickFloating", true);
                             rightStickStartX = floating ? event.getX(pointerIndex) : v.getWidth() / 2.0f;
                             rightStickStartY = floating ? event.getY(pointerIndex) : v.getHeight() * .7f;
@@ -1770,6 +1815,11 @@ public class MainActivity extends SDLActivity{
                     case MotionEvent.ACTION_MOVE: {
                         int pointerIndex = event.findPointerIndex(rightStickPointerId);
                         if (pointerIndex >= 0) {
+                            if (moveLook(v, event.getX(pointerIndex), event.getY(pointerIndex))) {
+                                setAxis(ControllerButtons.AXIS_RX, (short) 0);
+                                setAxis(ControllerButtons.AXIS_RY, (short) 0);
+                                return true;
+                            }
                             float deltaX = event.getX(pointerIndex) - rightStickStartX;
                             float deltaY = event.getY(pointerIndex) - rightStickStartY;
                             float maxRadius = dpToPixels(51);
@@ -1805,10 +1855,12 @@ public class MainActivity extends SDLActivity{
                     case MotionEvent.ACTION_POINTER_UP:
                     case MotionEvent.ACTION_UP:
                         if (event.getPointerId(event.getActionIndex()) == rightStickPointerId) {
+                            moveLook(v, event.getX(event.getActionIndex()), event.getY(event.getActionIndex()));
                             resetRightTouch();
                         }
                         return true;
                     case MotionEvent.ACTION_CANCEL:
+                        cancelLookDelta();
                         resetRightTouch();
                         return true;
                     default:

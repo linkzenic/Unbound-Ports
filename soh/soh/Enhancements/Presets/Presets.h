@@ -32,3 +32,7 @@ nlohmann::json GetPresetExempt(const std::string& presetName);
 
 // The raw contents of a built-in preset's file in the archive, or an empty string if there's none.
 std::string GetPresetFileContents(const std::string& presetName);
+
+#ifdef __TVOS__
+std::vector<std::string> GetAllPresetNames();
+#endif

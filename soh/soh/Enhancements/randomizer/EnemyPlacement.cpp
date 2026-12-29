@@ -1351,19 +1351,18 @@ const EnemyLogicPlan* EnemyPlacement_FindLogicPlan(int32_t sceneNum, int32_t log
     return plan != scene->second.end() ? &plan->second : nullptr;
 }
 
-void EnemyPlacement_DrawPoolMenu() {
+template <typename Visitor> static void VisitEnemyPools(Visitor visit) {
     const bool isEnemyRandomizerOn = CVarGetInteger(CVAR_RANDOMIZER_SETTING("EnemyRandomizer"), RO_GENERIC_OFF);
     const bool areSoulsShuffled = CVarGetInteger(CVAR_RANDOMIZER_SETTING("ShuffleEnemySouls"), RO_GENERIC_OFF);
     if (!isEnemyRandomizerOn && !areSoulsShuffled) {
-        ImGui::TextDisabled("Turn on the Enemy Randomizer or Shuffle Enemy Souls to choose their pools.");
         return;
     }
     if (isEnemyRandomizerOn) {
-        DrawPoolList("Enemy Pool", CVAR_ENEMY_POOL_EXCLUDED, ListEnemyPool(false));
+        visit("Enemy Pool", CVAR_ENEMY_POOL_EXCLUDED, ListEnemyPool(false));
         const int32_t minibossMode =
             CVarGetInteger(CVAR_RANDOMIZER_SETTING("EnemyRandomizerMinibosses"), ENEMY_MINIBOSSES_VANILLA);
         if (minibossMode != ENEMY_MINIBOSSES_VANILLA) {
-            DrawPoolList("Miniboss Pool", CVAR_ENEMY_POOL_EXCLUDED, ListEnemyPool(true));
+            visit("Miniboss Pool", CVAR_ENEMY_POOL_EXCLUDED, ListEnemyPool(true));
         }
     }
     if (areSoulsShuffled) {
@@ -1374,6 +1373,40 @@ void EnemyPlacement_DrawPoolMenu() {
         for (const CustomSoulEntry& soul : CustomSoulEntries()) {
             souls.push_back({ soul.soulKey, EnemySouls_DescribeCustomSoul(soul.soulKey.c_str(), soul.name) });
         }
-        DrawPoolList("Soul Pool", CVAR_SOUL_POOL_EXCLUDED, souls);
+        visit("Soul Pool", CVAR_SOUL_POOL_EXCLUDED, souls);
     }
 }
+
+void EnemyPlacement_DrawPoolMenu() {
+    bool any = false;
+    VisitEnemyPools([&](const char* title, const char* cvar, const auto& entries) {
+        any = true;
+        DrawPoolList(title, cvar, entries);
+    });
+    if (!any) ImGui::TextDisabled("Turn on the Enemy Randomizer or Shuffle Enemy Souls to choose their pools.");
+}
+
+#ifdef __TVOS__
+#include "soh/OTRGlobals.h"
+#include "soh/SohGui/TVSettingsRows.h"
+void AppendTVEnemyPools(std::vector<SohTV::RowItem>& rows) {
+    VisitEnemyPools([&](const char* title, const char* cvar, const auto& entries) {
+        const auto excluded = ReadKeyListCvar(cvar);
+        for (const auto& entry : entries) {
+            SohTV::RowItem row;
+            row.key = std::string("enemy/") + title + "/" + entry.key;
+            row.group = title;
+            row.title = entry.name;
+            row.kind = SohTV::RowKind::BoolToggle;
+            row.boolValue = !excluded.contains(entry.key);
+            row.onToggle = [cvar, key = entry.key](bool included) {
+                auto keys = ReadKeyListCvar(cvar);
+                if (included) keys.erase(key);
+                else keys.insert(key);
+                WriteKeyListCvar(cvar, keys);
+            };
+            rows.push_back(std::move(row));
+        }
+    });
+}
+#endif

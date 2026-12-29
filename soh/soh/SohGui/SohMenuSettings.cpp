@@ -3,6 +3,10 @@
 #endif
 #include "SohMenu.h"
 #include "soh/RomHacks/RomHackSetup.h"
+#include "MobileMenuPreference.h"
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
+#include "MobileMenuPalette.h"
+#endif
 #include "soh/Enhancements/controls/DualScreen.h"
 #include "soh/Notification/Notification.h"
 #include "soh/Enhancements/enhancementTypes.h"
@@ -31,6 +35,7 @@
 #endif
 #ifdef __TVOS__
 #include "ios/SOHTVOSFileServer.h"
+#include "ios/SOHTVOSSettingsMenu.h"
 #endif
 
 extern "C" {
@@ -341,8 +346,49 @@ void SohMenu::AddMenuSettings() {
 
     // General - Settings
     AddWidget(path, "Menu Settings", WIDGET_SEPARATOR_TEXT);
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+    AddWidget(path, "Mobile Touch Menu", WIDGET_CVAR_CHECKBOX)
+        .CVar(MobileMenuPreference::Key)
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(MobileMenuPreference::DefaultEnabled).Tooltip(
+            "Use touch or a controller to navigate settings. Turn this off in System > General to return to Classic."));
+#elif defined(__TVOS__)
+    AddWidget(path, "Use tvOS Menu", WIDGET_CHECKBOX)
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) {
+            static bool useTVMenu;
+            useTVMenu = !SOHTVOSSettings_ShouldUseClassicMenu();
+            info.valuePointer = &useTVMenu;
+        })
+        .Callback([](WidgetInfo& info) {
+            SOHTVOSSettings_SetClassicMenu(!*std::get<bool*>(info.valuePointer));
+        })
+        .Options(CheckboxOptions().Tooltip("Turn on to use the Apple TV menu instead of the Classic Unbound menu."));
+#endif
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
+    const auto usingNewMenu = [] {
+#ifdef __TVOS__
+        return !SOHTVOSSettings_ShouldUseClassicMenu();
+#else
+        return MobileMenuPreference::Enabled();
+#endif
+    };
+    AddWidget(path, "Follow Classic Colors", WIDGET_CVAR_CHECKBOX)
+        .CVar(SohGui::MobileMenuPalette::FollowKey)
+        .RaceDisable(false)
+        .PreFunc([usingNewMenu](WidgetInfo& info) { info.isHidden = !usingNewMenu(); })
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+            "Use the Classic menu's theme and background opacity. Turn off to restore the blue menu without changing your saved colors."));
+    const auto classicAppearance = [usingNewMenu](WidgetInfo& info) {
+        info.options->disabled = usingNewMenu() && !SohGui::MobileMenuPalette::followsClassic();
+        if (info.options->disabled) info.options->disabledTooltip = "Turn on Follow Classic Colors to change this setting.";
+    };
+#endif
     AddWidget(path, "Menu Theme", WIDGET_CVAR_COMBOBOX)
         .CVar(CVAR_SETTING("Menu.Theme"))
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
+        .PreFunc(classicAppearance)
+#endif
         .RaceDisable(false)
         .Options(ComboboxOptions()
                      .Tooltip("Changes the Theme of the Menu Widgets.")
@@ -369,6 +415,9 @@ void SohMenu::AddMenuSettings() {
                      .DefaultValue(1));
     AddWidget(path, "Menu Background Opacity", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar(CVAR_SETTING("Menu.BackgroundOpacity"))
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
+        .PreFunc(classicAppearance)
+#endif
         .RaceDisable(false)
         .Options(FloatSliderOptions().DefaultValue(0.85f).IsPercentage().Tooltip(
             "Sets the opacity of the background of the port menu."));
@@ -568,7 +617,13 @@ void SohMenu::AddMenuSettings() {
         .Options(CheckboxOptions().Tooltip("Disable the heat haze distortion effect in Death Mountain / Fire Temple."));
     AddWidget(path, "EXPERIMENTAL", WIDGET_SEPARATOR_TEXT).Options(TextOptions().Color(Colors::Orange));
     AddWidget(path, "Menu Scale", WIDGET_CUSTOM).CustomFunction([](WidgetInfo& info) {
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+        const auto theme = MobileMenuPreference::Enabled()
+            ? SohGui::MobileMenuPalette::widgetTheme()
+            : static_cast<Colors>(CVarGetInteger(CVAR_SETTING("Menu.Theme"), Colors::LightBlue));
+#else
         const auto theme = static_cast<Colors>(CVarGetInteger(CVAR_SETTING("Menu.Theme"), Colors::LightBlue));
+#endif
         const float resetButtonWidth =
             ImGui::CalcTextSize(ICON_FA_UNDO).x + ImGui::GetStyle().FramePadding.x * 2.0f;
         const float sliderWidth =
@@ -849,6 +904,13 @@ void SohMenu::AddMenuSettings() {
                      .ComboMap(touchFaceButtonLayoutMap)
                      .DefaultIndex(0)
                      .Tooltip("Choose ABXY (Nintendo), BAYX (Xbox), or GC Layout touch-button placement."));
+    static const std::map<int32_t, const char*> lookModes = { { 0, "Virtual Stick" }, { 1, "Swipe" } };
+    AddWidget(path, "Touch Free Look", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_SETTING("TouchControls.FreeLookMode"))
+        .RaceDisable(false)
+        .Options(ComboboxOptions().ComboMap(lookModes).DefaultIndex(0).Tooltip(
+            "Requires Free Look. Swipe turns the camera only while your finger moves. "
+            "Virtual Stick keeps turning while held off-center."));
     AddWidget(path, "Floating Left Stick", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_SETTING("TouchControls.FloatingLeftStick"))
         .RaceDisable(false)

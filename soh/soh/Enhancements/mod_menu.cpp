@@ -27,17 +27,17 @@
 #include <jni.h>
 
 // Java owns the optional download and verifies the completed pack before returning it.
-static std::string AndroidMissingLinkHd(bool showDialog) {
+static std::string AndroidTexturePack(bool showDialog, bool reloaded) {
     auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
     auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
     if (!env || !activity) return {};
     jclass cls = env->GetObjectClass(activity);
     std::string result;
     if (showDialog) {
-        auto method = env->GetMethodID(cls, "showMissingLinkHdDownload", "()V");
+        auto method = env->GetMethodID(cls, reloaded ? "showOotReloadedDownload" : "showMissingLinkHdDownload", "()V");
         if (method) env->CallVoidMethod(activity, method);
     } else {
-        auto method = env->GetMethodID(cls, "getMissingLinkHdPack", "()Ljava/lang/String;");
+        auto method = env->GetMethodID(cls, reloaded ? "getOotReloadedPack" : "getMissingLinkHdPack", "()Ljava/lang/String;");
         auto path = method ? static_cast<jstring>(env->CallObjectMethod(activity, method)) : nullptr;
         if (path && !env->ExceptionCheck()) {
             const char* utf = env->GetStringUTFChars(path, nullptr);
@@ -50,8 +50,12 @@ static std::string AndroidMissingLinkHd(bool showDialog) {
     return result;
 }
 static std::string downloadedMlPack;
+static std::string downloadedReloadedPack;
+void ShowOotReloadedDownload() {
+    AndroidTexturePack(true, true);
+}
 void ShowMissingLinkHdDownload() {
-    AndroidMissingLinkHd(true);
+    AndroidTexturePack(true, false);
 }
 #endif
 
@@ -97,6 +101,10 @@ static WidgetInfo tabHotkeyWidget;
 
 #define CVAR_SHARED_GRAPHICS_FOLDER CVAR_SETTING("SharedGraphicsFolder")
 
+// Keep explicit opt-outs separate so newly installed store packs still enable on discovery.
+#define CVAR_DISABLED_ARCHIVES CVAR_SETTING("DisabledArchives")
+static std::set<std::string> disabledArchives;
+
 #define CVAR_ENABLED_MODS_NAME CVAR_SETTING("EnabledMods")
 #define CVAR_ENABLED_MODS_DEFAULT ""
 #define CVAR_ENABLED_MODS_VALUE CVarGetString(CVAR_ENABLED_MODS_NAME, CVAR_ENABLED_MODS_DEFAULT)
@@ -127,6 +135,12 @@ void SetEnabledModsCVarValue() {
     }
 
     CVarSetString(CVAR_ENABLED_MODS_NAME, s.c_str());
+    std::string disabled;
+    for (const auto& name : disabledArchives) {
+        if (!disabled.empty()) disabled += SEPARATOR;
+        disabled += name;
+    }
+    CVarSetString(CVAR_DISABLED_ARCHIVES, disabled.c_str());
     Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
 }
 
@@ -370,6 +384,14 @@ void UpdateModFiles(bool init = false, bool reset = false) {
         ClearSelectedMods();
     }
     disabledModFiles.clear();
+    if (init || reset) {
+        disabledArchives.clear();
+        const std::string saved = CVarGetString(CVAR_DISABLED_ARCHIVES, "");
+        if (!saved.empty()) {
+            const auto names = StringHelper::Split(saved, SEPARATOR);
+            disabledArchives.insert(names.begin(), names.end());
+        }
+    }
     unsupportedFiles.clear();
     filePaths.clear();
     sharedGraphicsArchives.clear();
@@ -403,7 +425,16 @@ void UpdateModFiles(bool init = false, bool reset = false) {
 #endif
 #ifdef __ANDROID__
     // Discover only at startup: a completed download takes effect on the next launch.
-    if (init) downloadedMlPack = AndroidMissingLinkHd(false);
+    if (init) {
+        downloadedMlPack = AndroidTexturePack(false, false);
+        downloadedReloadedPack = AndroidTexturePack(false, true);
+    }
+    // Give an existing shared or user-selected base pack priority over the downloaded copy.
+    if (!downloadedReloadedPack.empty() &&
+        std::none_of(enabledModFiles.begin(), enabledModFiles.end(), BundledMlGraphics::IsReloaded) &&
+        std::none_of(bundled.begin(), bundled.end(), [](const auto& pack) { return BundledMlGraphics::IsReloaded(pack.name); })) {
+        bundled.insert(bundled.begin(), {10, "graphics", "OoT-Reloaded-v11-HD", downloadedReloadedPack, "bundled"});
+    }
     if (!downloadedMlPack.empty()) {
         bundled.push_back({45, "graphics", "MissingLink-Downloaded-HD", downloadedMlPack, "bundled"});
         std::stable_sort(bundled.begin(), bundled.end(), [](const auto& a, const auto& b) { return a.priority < b.priority; });
@@ -423,6 +454,16 @@ void UpdateModFiles(bool init = false, bool reset = false) {
     if (!modsPath.empty() && !sharedUnavailable) {
         changed |= PruneMissingMods();
     }
+    // Apply exclusions after discovery (including the shared folder), before mounting.
+    const auto userMods = BundledMlGraphics::UserEditable(enabledModFiles, bundledSupportPacks);
+    for (const auto& name : userMods) {
+        if (disabledArchives.contains(name) && filePaths.contains(name)) {
+            disabledModFiles.push_back(name);
+        }
+    }
+    std::erase_if(enabledModFiles, [](const auto& name) { return disabledArchives.contains(name) &&
+        SohUtils::Contains(name, disabledModFiles); });
+    AfterModChange();
     if (init) {
         LoadEnabledModArchives(ootrsFiles);
     }
@@ -443,7 +484,8 @@ extern "C" void gfx_texture_cache_clear();
 
 void EnableMod(std::string file) {
     disabledModFiles.erase(std::find(disabledModFiles.begin(), disabledModFiles.end(), file));
-    enabledModFiles.insert(enabledModFiles.begin(), file);
+    disabledArchives.erase(file);
+    enabledModFiles.push_back(file);
 
     // TODO: runtime changes
     // GetArchiveManager()->AddArchive(file);
@@ -453,6 +495,7 @@ void EnableMod(std::string file) {
 
 void DisableMod(std::string file) {
     enabledModFiles.erase(std::find(enabledModFiles.begin(), enabledModFiles.end(), file));
+    disabledArchives.insert(file);
     disabledModFiles.insert(disabledModFiles.begin(), file);
 
     // TODO: runtime changes
@@ -736,33 +779,61 @@ void ModMenuWindow::DrawElement() {
         }
     }
     ImGui::BeginDisabled(!editing);
-    if (ImGui::BeginTable("tableMods", 2, ImGuiTableFlags_BordersH | ImGuiTableFlags_BordersV)) {
-        ImGui::TableSetupColumn("Enabled Mods", ImGuiTableColumnFlags_WidthStretch, 200.0f);
-        // ImGui::TableSetupColumn("Disabled Mods", ImGuiTableColumnFlags_WidthStretch, 200.0f);
+    if (ImGui::BeginTable("tableMods", 1, ImGuiTableFlags_BordersH | ImGuiTableFlags_BordersV)) {
+        ImGui::TableSetupColumn("Enabled Mods", ImGuiTableColumnFlags_WidthStretch);
         ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
         ImGui::TableHeadersRow();
         ImGui::PopItemFlag();
         ImGui::TableNextRow();
-
         ImGui::TableNextColumn();
 
         if (ImGui::BeginChild("Enabled Mods", ImVec2(0, -8))) {
             DrawMods(true);
-
-            ImGui::EndChild();
         }
-
-        /*ImGui::TableNextColumn();
-
-        if (ImGui::BeginChild("Disabled Mods", ImVec2(0, -8))) {
-            DrawMods(false);
-
-            ImGui::EndChild();
-        }*/
-
+        // ImGui requires EndChild even when the list is clipped.
+        ImGui::EndChild();
         ImGui::EndTable();
     }
     ImGui::EndDisabled();
+}
+
+void ModMenu_Refresh() {
+    UpdateModFiles(false, false);
+}
+
+const std::vector<std::string>& ModMenu_GetEnabled() {
+    return enabledModFiles;
+}
+
+const std::vector<std::string>& ModMenu_GetDisabled() {
+    return disabledModFiles;
+}
+
+std::string ModMenu_DisplayName(const std::string& file) {
+    return ModDisplayName(file);
+}
+
+std::string ModMenu_Source(const std::string& file) {
+    const auto path = filePaths.find(file);
+    return path != filePaths.end() && sharedGraphicsArchives.contains(path->second)
+               ? "Shared graphics folder. " : "";
+}
+
+void ModMenu_SetEnabled(const std::string& file, bool enabled) {
+    if (!SohUtils::Contains(file, GetModFiles(!enabled))) return;
+    if (enabled) EnableMod(file);
+    else DisableMod(file);
+    SetEnabledModsCVarValue();
+}
+
+void ModMenu_MoveEnabled(const std::string& file, int delta) {
+    auto it = std::find(enabledModFiles.begin(), enabledModFiles.end(), file);
+    if (it == enabledModFiles.end()) return;
+    const auto target = (it - enabledModFiles.begin()) + delta;
+    if (target < 0 || target >= static_cast<ptrdiff_t>(enabledModFiles.size())) return;
+    std::iter_swap(it, enabledModFiles.begin() + target);
+    ClearSelectedMods();
+    SetEnabledModsCVarValue();
 }
 
 void ModMenuWindow::InitElement() {

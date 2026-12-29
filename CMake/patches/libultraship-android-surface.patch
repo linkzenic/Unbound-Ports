@@ -1,0 +1,9 @@
+--- a/src/ship/window/gui/Gui.cpp
++++ b/src/ship/window/gui/Gui.cpp
+@@ -221,2 +221,6 @@ void Gui::DrawMenu() {
+     const ImGuiViewport* viewport = ImGui::GetMainViewport();
++#ifdef __ANDROID__
++    // Wait for a valid surface before docking after Android recreates the window.
++    if (!(viewport->Size.x > 0.0f && viewport->Size.y > 0.0f)) return;
++#endif
+     ImGui::SetNextWindowPos(viewport->WorkPos);

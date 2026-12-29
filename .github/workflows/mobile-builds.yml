@@ -50,6 +50,10 @@ jobs:
           python3 tests/controller_hud/gyro_defaults.py --scratch "$RUNNER_TEMP/gyro-defaults"
           python3 tests/first_person_gyro/run.py
           python3 tests/animation_lookup/run.py
+          c++ -std=c++20 -Isoh tests/mobile_menu/PagesTest.cpp -o "$RUNNER_TEMP/menu-pages"
+          "$RUNNER_TEMP/menu-pages"
+          c++ -std=c++17 -I. tests/android_touch_hud/right_stick.cpp -o "$RUNNER_TEMP/right-stick"
+          "$RUNNER_TEMP/right-stick"
           python3 tests/android_touch_hud/ios_face_buttons.py --scratch "$RUNNER_TEMP/touch"
           c++ -std=c++17 -I. tests/controller_hud/dual_screen.cpp -o "$RUNNER_TEMP/dual-screen-check"
           "$RUNNER_TEMP/dual-screen-check"
@@ -73,6 +77,10 @@ jobs:
       - name: Generate ROM-free support archive
         run: |
           cmake -S . -B build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release
+          c++ -std=c++20 -DCVAR_PREFIX_SETTING='"gSettings"' -Isoh -Ilibultraship/include -Ibuild-host-tools/_deps/imgui-src tests/mobile_menu/PaletteTest.cpp -o "$RUNNER_TEMP/menu-palette"
+          "$RUNNER_TEMP/menu-palette"
+          c++ -std=c++20 -Isoh -Ibuild-host-tools/_deps/imgui-src tests/mobile_menu/SliderTest.cpp build-host-tools/_deps/imgui-src/imgui.cpp build-host-tools/_deps/imgui-src/imgui_draw.cpp build-host-tools/_deps/imgui-src/imgui_tables.cpp build-host-tools/_deps/imgui-src/imgui_widgets.cpp -o "$RUNNER_TEMP/menu-slider"
+          "$RUNNER_TEMP/menu-slider"
           cmake --build build-host-tools --target GenerateSohOtr --parallel 4
       - uses: actions/upload-artifact@v4
         with:

@@ -2,6 +2,7 @@
 #include "StoreHttp.h"
 #include "StoreInternal.h"
 #include "StorePackCard.h"
+#include "soh/SohGui/MobileMenuPreference.h"
 #include "StorePackDefaults.h"
 
 #include <algorithm>
@@ -304,7 +305,10 @@ void DrawPackTile(const StoreView& view, const StorePack& pack, Actions& actions
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::TextDisabled("%d/%zu installed", installed, pack.mods.size());
+    const std::string count = std::to_string(installed) + "/" + std::to_string(pack.mods.size());
+    const std::string status = count + " installed";
+    ImGui::TextDisabled("%s", ImGui::CalcTextSize(status.c_str()).x <= ImGui::GetContentRegionAvail().x
+                                  ? status.c_str() : count.c_str());
     ImGui::PopID();
 }
 
@@ -385,16 +389,23 @@ void DrawPacks(const StoreView& view, Actions& actions) {
     }
 #ifdef __ANDROID__
     const float contentWidth = std::max(1.0f, ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize);
-    const size_t Columns = std::clamp(static_cast<size_t>(contentWidth / (ImGui::GetFontSize() * 22.0f)), size_t{1}, size_t{3});
+    const bool touchGrid = MobileMenuPreference::Enabled();
+    const float minTileWidth = ImGui::GetFontSize() * (touchGrid ? 11.5f : 22.0f);
+    const size_t Columns = std::clamp<size_t>(static_cast<size_t>(contentWidth / minTileWidth), 1, touchGrid ? 4 : 3);
     constexpr ImGuiWindowFlags scrollFlags = ImGuiWindowFlags_None;
 #else
     constexpr size_t Columns = 3;
     const float contentWidth = std::max(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 60.0f);
     constexpr ImGuiWindowFlags scrollFlags = ImGuiWindowFlags_HorizontalScrollbar;
 #endif
-    ImGui::SetNextWindowContentSize(ImVec2(contentWidth, 0));
-    if (ImGui::BeginChild("##PackGridScroll", ImVec2(0, 0), ImGuiChildFlags_None,
-                          scrollFlags)) {
+    // The touch menu already scrolls the whole page. A nested grid can shrink to a sliver below the toolbar.
+#ifdef __ANDROID__
+    const bool useGridChild = !touchGrid;
+#else
+    constexpr bool useGridChild = true;
+#endif
+    if (useGridChild) ImGui::SetNextWindowContentSize(ImVec2(contentWidth, 0));
+    if (!useGridChild || ImGui::BeginChild("##PackGridScroll", ImVec2(0, 0), ImGuiChildFlags_None, scrollFlags)) {
         for (size_t row = 0; row < visible.size(); row += Columns) {
             ImGui::PushID(static_cast<int>(row));
             if (ImGui::BeginTable("##PackGrid", Columns,
@@ -417,7 +428,7 @@ void DrawPacks(const StoreView& view, Actions& actions) {
             ImGui::PopID();
         }
     }
-    ImGui::EndChild();
+    if (useGridChild) ImGui::EndChild();
 }
 
 void DrawInstalledRow(const StoreView& view, const StoreMod& mod, StoreModState state, Actions& actions) {

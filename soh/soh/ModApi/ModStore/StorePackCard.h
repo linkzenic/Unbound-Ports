@@ -4,6 +4,10 @@
 #include <cfloat>
 #include <string>
 #include <imgui.h>
+#ifdef __ANDROID__
+#include <imgui_internal.h>
+#include "soh/SohGui/MobileMenuPreference.h"
+#endif
 
 namespace StorePackCard {
 
@@ -39,15 +43,28 @@ inline bool Draw(const std::string& name, const std::string& author, const std::
                  bool expanded, float width) {
     ImGui::Dummy(ImVec2(0, 0));
     const float base = ImGui::GetFontSize();
-    const float padding = base * 0.65f;
-    const float titleSize = base * 1.4f;
-    const float smallSize = base * 0.85f;
+#ifdef __ANDROID__
+    const bool compact = MobileMenuPreference::Enabled() && width < base * 22.0f;
+#else
+    constexpr bool compact = false;
+#endif
+    const float padding = base * (compact ? 0.32f : 0.65f);
+    const float titleSize = base * (compact ? 0.94f : 1.4f);
+    const float smallSize = base * (compact ? 0.72f : 0.85f);
     const float titleLine = titleSize * 1.1f;
     const float smallLine = smallSize * 1.4f;
-    const float iconSize = 3 * titleLine + 2 * smallLine;
-    const float height = iconSize + 2 * padding;
+    const float textHeight = 3 * titleLine + 2 * smallLine;
+    const float iconSize = compact ? base * 2.6f : textHeight;
+    const float height = textHeight + 2 * padding;
     const ImVec2 start = ImGui::GetCursorScreenPos();
     const bool activated = ImGui::Selectable("##pack-card", expanded, ImGuiSelectableFlags_None, ImVec2(width, height));
+#ifdef __ANDROID__
+    // Hand a swipe back to the page before releasing the card can expand it.
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0) && MobileMenuPreference::Enabled() &&
+        std::abs(ImGui::GetMouseDragDelta().y) > base * 0.35f) {
+        ImGui::ClearActiveID();
+    }
+#endif
     const bool hovered = ImGui::IsItemHovered();
     const bool focused = ImGui::IsItemFocused();
     auto* draw = ImGui::GetWindowDrawList();
@@ -72,7 +89,7 @@ inline bool Draw(const std::string& name, const std::string& author, const std::
     }
     const float textX = imageMax.x + padding;
     const float textWidth = std::max(base, end.x - padding - textX);
-    const ImVec4 clip(textX, imageMin.y, end.x - padding, imageMax.y);
+    const ImVec4 clip(textX, imageMin.y, end.x - padding, end.y - padding);
     const auto titleText = SingleLine(name);
     const char* remaining = titleText.c_str();
     const char* nameEnd = remaining + titleText.size();

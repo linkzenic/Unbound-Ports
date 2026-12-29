@@ -1,3 +1,11 @@
+#include "MobileMenuPreference.h"
+#ifdef __TVOS__
+#include "ios/SOHTVOSSettingsMenu.h"
+#include "soh/RomHacks/RomHackSetup.h"
+#endif
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
+#include "soh/Enhancements/debugger/TVSaveEditor.h"
+#endif
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <ship/Context.h>
 
@@ -29,6 +37,7 @@ bool SohMenu::EnsureModSidebar(const std::string& section, const std::string& si
     auto& entry = menuEntries.at(section);
     if (!entry.sidebars.contains(sidebar)) {
         AddSidebarEntry(section, sidebar, columns);
+        entry.sidebars.at(sidebar).registeredByMod = true;
     }
     return entry.sidebars.at(sidebar).columnCount >= columns;
 }
@@ -155,6 +164,14 @@ void SohMenu::AddMenuElements() {
 
 void SohMenu::InitElement() {
     Ship::Menu::InitElement();
+#ifdef __TVOS__
+    SOHTVOSSettings_SetMenu(this);
+    // Apple TV has no mouse or keyboard: controller navigation must always be enabled so
+    // Classic ImGui Menu / tool windows are navigable and game inputs stay blocked while open.
+    if (CVarGetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0) == 0) {
+        CVarSetInteger(CVAR_IMGUI_CONTROLLER_NAV, 1);
+    }
+#endif
 
     disabledMap = {
         { DISABLE_FOR_NO_VSYNC,
@@ -221,10 +238,40 @@ void SohMenu::UpdateElement() {
     if (SOHiOS_ConsumeMenuToggleRequest()) {
         ToggleVisibility();
     }
+#elif defined(__TVOS__)
+    // Never let Minus/Back close the Settings menu while capturing a controller binding.
+    if (SOHTVOSSettings_IsCapturingInput()) {
+        SOHTVOSSettings_ConsumeCloseRequest();
+        if (!IsVisible()) {
+            Show();
+        }
+    } else if (SOHTVOSSettings_ConsumeCloseRequest()) {
+        SOHTVOSSettings_SetOpen(false);
+        if (IsVisible()) {
+            Hide();
+        }
+        auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
+        if (gui && !gui->GetMenuOrMenubarVisible()) {
+            ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+        }
+    }
+    // Apply UIKit requests on the game thread before selecting the menu renderer.
+    if (SOHTVOSSettings_ConsumeClassicMenuRequest()) {
+        SOHTVOSSettings_SetClassicMenu(true);
+    }
 #endif
     Ship::Menu::UpdateElement();
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+    TVSave::Tick(IsVisible() && mMenuElementsInitialized && MobileMenuPreference::Enabled());
+#endif
 #if defined(__IOS__) && !defined(__TVOS__)
     SOHiOS_SetTouchControlsMenuVisible(Ship::Context::GetRawInstance()->GetWindow()->GetGui()->IsMenuInputCaptured());
+#elif defined(__TVOS__)
+    RomHackSetup_Tick();
+    const bool native = IsVisible() && mMenuElementsInitialized && !SOHTVOSSettings_ShouldUseClassicMenu();
+    SOHTVOSSettings_SetOpen(native);
+    TVSave::Tick(native);
+    SOHTVOSSettings_SyncInputBlock();
 #endif
 }
 

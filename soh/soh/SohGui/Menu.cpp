@@ -12,6 +12,26 @@
 #include "soh/Enhancements/speedrun/Speedrun.h"
 #include "soh/OTRGlobals.h"
 #include "SohModals.h"
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+#include "MobileMenuPreference.h"
+#include "MobileTouchMenu.h"
+#ifdef __ANDROID__
+#include <android/keycodes.h>
+#include <jni.h>
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_nativeSettingsShortcut(JNIEnv*, jobject, jint code) {
+    using namespace Ship::MobileShortcuts;
+    switch (code) {
+        case AKEYCODE_BUTTON_B:
+        case AKEYCODE_BACK: return enqueue(Back);
+        case AKEYCODE_BUTTON_L1: return enqueue(PreviousTab);
+        case AKEYCODE_BUTTON_R1: return enqueue(NextTab);
+        case AKEYCODE_BUTTON_L2: return enqueue(PreviousPage);
+        case AKEYCODE_BUTTON_R2: return enqueue(NextPage);
+        default: return false;
+    }
+}
+#endif
+#endif
 
 extern "C" {
 #include "z64.h"
@@ -157,6 +177,19 @@ void Menu::InitElement() {
 }
 
 void Menu::UpdateElement() {
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+    constexpr int mobileMenuBlock = 0x534F484D;
+    auto deck = Ship::Context::GetRawInstance()->GetControlDeck();
+#ifdef __ANDROID__
+    if (!IsVisible() || !MobileMenuPreference::Enabled()) MobileShortcuts::reset();
+#endif
+    if (deck && IsVisible() && MobileMenuPreference::Enabled()) {
+        deck->BlockGameInput(mobileMenuBlock);
+        menuThemeIndex = SohGui::MobileMenuPalette::widgetTheme();
+        return;
+    }
+    if (deck) deck->UnblockGameInput(mobileMenuBlock);
+#endif
     menuThemeIndex = static_cast<UIWidgets::Colors>(CVarGetInteger(CVAR_SETTING("Menu.Theme"), defaultThemeIndex));
 }
 
@@ -223,6 +256,12 @@ uint32_t Menu::DrawSearchResults(std::string& menuSearchText) {
                 for (size_t i = 0; i < sidebar.columnWidgets.size(); i++) {
                     auto& column = sidebar.columnWidgets.at(i);
                     for (auto& info : column) {
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+                        if (MobileMenuPreference::Enabled() &&
+                            (MobileTouchMenu::classicOnly(info.name) ||
+                             info.name == "I promise I have read the warning" ||
+                             info.name == "I understand, enable save states")) continue;
+#endif
                         if (info.type == WIDGET_SEARCH || info.type == WIDGET_SEPARATOR ||
                             info.type == WIDGET_SEPARATOR_TEXT || info.isHidden || info.hideInSearch) {
                             continue;
@@ -296,6 +335,22 @@ void Menu::AddSearchWidget(SearchWidget widget) {
 
 std::unordered_map<uint32_t, disabledInfo>& Menu::GetDisabledMap() {
     return disabledMap;
+}
+
+void Menu::RefreshDisabledMap() {
+    for (auto& [reason, info] : disabledMap) {
+        info.active = info.evaluation(info);
+    }
+}
+
+void Menu::SetConfigWindowBackend(Fast::WindowBackend backend) {
+    configWindowBackend = backend;
+    Ship::Context::GetRawInstance()->GetConfig()->SetInt("Window.Backend.Id", static_cast<int32_t>(backend));
+    if (auto it = windowBackendsMap.find(backend); it != windowBackendsMap.end()) {
+        Ship::Context::GetRawInstance()->GetConfig()->SetString("Window.Backend.Name", it->second);
+    }
+    Ship::Context::GetRawInstance()->GetConfig()->Save();
+    UpdateWindowBackendObjects();
 }
 
 void Menu::MenuDrawItem(WidgetInfo& widget, UIWidgets::Colors menuThemeIndex) {
@@ -489,7 +544,15 @@ void Menu::MenuDrawItem(WidgetInfo& widget, UIWidgets::Colors menuThemeIndex) {
             case WIDGET_BUTTON: {
                 auto options = std::static_pointer_cast<UIWidgets::ButtonOptions>(widget.options);
                 options->color = menuThemeIndex;
-                if (UIWidgets::Button(widget.name.c_str(), *options)) {
+                auto display = *options;
+#ifdef __ANDROID__
+                if (display.size.x > 0 && MobileMenuPreference::Enabled()) {
+                    const float minimum = ImGui::CalcTextSize(widget.name.c_str(), nullptr, true).x +
+                                          2 * (display.padding.x + ImGui::GetStyle().FrameBorderSize);
+                    display.size.x = std::max(display.size.x, minimum);
+                }
+#endif
+                if (UIWidgets::Button(widget.name.c_str(), display)) {
                     if (widget.callback != nullptr) {
                         widget.callback(widget);
                     }
@@ -589,9 +652,7 @@ void Menu::DrawElement() {
     if (OTRGlobals::Instance->fontStandardLargest == nullptr) {
         return;
     }
-    for (auto& [reason, info] : disabledMap) {
-        info.active = info.evaluation(info);
-    }
+    RefreshDisabledMap();
     const char* headerCvar = CVAR_SETTING("Menu.ActiveHeader");
 
     if (navigateToWidget) {
@@ -608,6 +669,14 @@ void Menu::DrawElement() {
 
     raceDisableActive = CVarGetInteger(CVAR_SETTING("DisableChanges"), 0);
 
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+    if (MobileMenuPreference::Enabled()) {
+        static MobileTouchMenu settings;
+        auto search = searchSidebarEntry.columnWidgets.front().front();
+        settings.draw(*this, search);
+        return;
+    }
+#endif
     windowHeight = ImGui::GetMainViewport()->WorkSize.y;
     windowWidth = ImGui::GetMainViewport()->WorkSize.x;
     auto windowFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;

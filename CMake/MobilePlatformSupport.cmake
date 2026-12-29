@@ -3,6 +3,15 @@ if(ANDROID OR SOH_APPLE_MOBILE)
     find_package(Git REQUIRED)
     set(mobile_platform_patch "${CMAKE_CURRENT_LIST_DIR}/patches/libultraship-apple.patch")
     set(mobile_platform_root "${CMAKE_SOURCE_DIR}/libultraship")
+    if(ANDROID)
+        set(surface_patch "${CMAKE_CURRENT_LIST_DIR}/patches/libultraship-android-surface.patch")
+        execute_process(COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${surface_patch}"
+            WORKING_DIRECTORY "${mobile_platform_root}" RESULT_VARIABLE surface_applied ERROR_QUIET)
+        if(NOT surface_applied EQUAL 0)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" apply "${surface_patch}"
+                WORKING_DIRECTORY "${mobile_platform_root}" COMMAND_ERROR_IS_FATAL ANY)
+        endif()
+    endif()
     execute_process(COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${mobile_platform_patch}"
         WORKING_DIRECTORY "${mobile_platform_root}" RESULT_VARIABLE mobile_platform_applied
         OUTPUT_QUIET ERROR_QUIET)

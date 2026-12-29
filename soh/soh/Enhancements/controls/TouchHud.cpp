@@ -2,9 +2,11 @@
 #include "DualScreen.h"
 #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 #include "TouchHudGeometry.h"
+#include "soh/SohGui/MobileMenuPreference.h"
 #include "TouchHudBindings.h"
 #include "TouchOcarina.h"
 #include "TouchRightStick.h"
+#include "TouchFreeLook.h"
 #include "soh/ShipInit.hpp"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
@@ -40,6 +42,11 @@ std::atomic<int> rightX{0}, rightY{0};
 std::mutex layoutMutex;
 std::array<TouchHud::Anchor, 10> anchors;
 float walletX = .84f, walletY = .945f;
+bool freeLookVisited = false;
+#ifdef __ANDROID__
+// UI thread writes stick state. The active menu slider reads it on the render thread.
+std::atomic<int> menuDirection{0};
+#endif
 void Reset() { held = pending = 0; pendingMap = mapPressed = pendingNavi = naviPressed = false; stickX = stickY = rightX = rightY = 0; }
 bool AcceptsTouchInput() {
 #if defined(__IOS__) && !defined(__TVOS__)
@@ -72,14 +79,39 @@ void Init() {
                    (CVarGetInteger(CVAR_CHEAT("MoonJumpOnL"), 0) ? 32 : 0) |
                    (gPlayState && gPlayState->pauseCtx.state != 0 ? 64 : 0) |
                    (OcarinaPlaying() ? 128 : 0);
+        // The Mobile Touch Menu supplies its own close button and occupies the overlay's utility row.
+        if (menu && context->GetWindow()->GetGui()->GetMenu() && context->GetWindow()->GetGui()->GetMenu()->IsVisible() &&
+            MobileMenuPreference::Enabled()) next |= 1 << 18;
         const auto content = drawnContent.exchange(0);
         if (!menu && active && gPlayState != nullptr) next |= content << 8;
         state = next;
+        // A cutscene, item camera or paused game can skip the free-look path entirely.
+        if (!freeLookVisited || menu) TouchFreeLook::input.Take(false);
+        freeLookVisited = false;
         if (menu) Reset();
     });
 }
 RegisterShipInitFunc init(Init);
 }
+extern "C" int TouchHud_GetStyle() {
+    return CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle);
+}
+
+extern "C" void TouchHud_TakeSwipe(float* x, float* y) {
+    freeLookVisited = true;
+    const int style = TouchHud_GetStyle();
+    const bool stickCamera = CVarGetInteger(CVAR_SETTING("TouchControls.GameCubeStickCamera"), 0);
+    // The original overlay has no integrated HUD layout to mark active.
+    const bool allow = CVarGetInteger(CVAR_SETTING("TouchControls.FreeLookMode"), 0) == 1 &&
+        TouchFreeLook::UsesCamera(style, stickCamera) && !CVarGetInteger(CVAR_SETTING("TouchControls.Disabled"), 0) &&
+        !(state.load() & 1) && gPlayState && GET_PLAYER(gPlayState) && !gPlayState->pauseCtx.state &&
+        !gPlayState->msgCtx.msgMode && !OcarinaPlaying() && !Player_InCsMode(gPlayState);
+    auto swipe = TouchFreeLook::input.Take(allow);
+    // One short screen edge of travel equals half a turn at default sensitivity.
+    *x = swipe.x * 32768.0f;
+    *y = swipe.y * 32768.0f;
+}
+
 extern "C" int TouchHud_GetState() { return state; }
 extern "C" int TouchHud_GetBindings(int style, int32_t* bindings, int count) {
     if (!bindings || count != TouchHud::BindingCount) return 0;
@@ -111,14 +143,14 @@ extern "C" void TouchHud_SetStick(int x, int y) {
     stickX = std::clamp(x, -85, 85); stickY = std::clamp(y, -85, 85);
 }
 extern "C" int TouchHud_SetRightStick(int x, int y) {
-    int style = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle);
+    int style = TouchHud_GetStyle();
     if (style != 1 && style != 2) { rightX = rightY = 0; return 0; }
     rightX = std::clamp(x, -85, 85); rightY = std::clamp(y, -85, 85);
     return 1;
 }
 extern "C" uint32_t TouchHud_RightStick(int8_t* x, int8_t* y) {
     if (!AcceptsTouchInput()) return 0;
-    int style = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle);
+    int style = TouchHud_GetStyle();
     if (style != 1 && style != 2) return 0;
     const auto result = TouchHud::RouteRightStick(style, (state.load() & 128) != 0,
         CVarGetInteger(CVAR_SETTING("CustomOcarina.RightStick"), 0),
@@ -128,7 +160,7 @@ extern "C" uint32_t TouchHud_RightStick(int8_t* x, int8_t* y) {
     if (result.x != 0 || result.y != 0) { *x = result.x; *y = result.y; }
     return result.buttons;
 }
-extern "C" void TouchHud_Reset() { Reset(); active = false; }
+extern "C" void TouchHud_Reset() { TouchFreeLook::input.Clear(); Reset(); active = false; }
 extern "C" void TouchHud_SetLayout(const float* values, int count, int visible, int useNaviIcon) {
     if (!visible) { active = false; return; }
     if (values == nullptr || count != 32) { active = false; return; }
@@ -143,8 +175,21 @@ extern "C" void TouchHud_SetRegularHudVisible(int visible) {
     if (regularHudVisible.exchange(visible != 0) != (visible != 0)) Reset();
 }
 #ifdef __ANDROID__
+extern "C" int TouchHud_MenuStickDirection() {
+    return menuDirection.load();
+}
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_nativeMenuStick(JNIEnv*, jobject, jfloat x, jfloat rightX) {
+    const float axis = std::abs(x) >= std::abs(rightX) ? x : rightX;
+    menuDirection = axis > 0.45f ? 1 : axis < -0.45f ? -1 : 0;
+}
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_setRegularHudVisible(JNIEnv*, jobject, jboolean visible) {
     TouchHud_SetRegularHudVisible(visible);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_touchLookDelta(JNIEnv*, jobject, jfloat x, jfloat y) {
+    return TouchFreeLook::input.Move(x, y);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_cancelLookDelta(JNIEnv*, jobject) {
+    TouchFreeLook::input.Clear();
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_integratedRightStick(JNIEnv*, jobject, jint x, jint y) {
     return TouchHud_SetRightStick(x, y);
@@ -181,12 +226,12 @@ extern "C" int TouchHud_SwapCorners() {
     if (!CVarGetInteger(CVAR_SETTING("TouchControls.SwapMinimapAndRupees"), 0) ||
         TouchHud_RegularHudVisible() || CVarGetInteger(CVAR_SETTING("TouchControls.Disabled"), 0))
         return false;
-    const bool classic = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0;
+    const bool classic = TouchHud_GetStyle() == 0;
     return classic ? !(state.load() & 1) : TouchHud_IsActive();
 }
 
 extern "C" void TouchHud_WalletOrigin(int16_t* x, int16_t* y) {
-    const bool classic = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0;
+    const bool classic = TouchHud_GetStyle() == 0;
     const int left = OTRGetRectDimensionFromLeftEdge(0);
     const int width = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH) - left;
     std::lock_guard lock(layoutMutex);

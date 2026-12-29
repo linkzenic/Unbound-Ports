@@ -156,24 +156,42 @@ bool IsMenuBuilt() {
 
 #ifdef __ANDROID__
 bool sMlDownloadsRegistered = false;
-void AddMissingLinkDownloads() {
-    if (sMlDownloadsRegistered) return;
+bool sDawnDownloadsRegistered = false;
+void AddTextureDownloads() {
+    const auto games = ModQuests_ListTitleChoices();
+    const auto hasGame = [&](const char* key) {
+        return std::any_of(games.begin(), games.end(), [key](const auto& game) { return game.key == key; });
+    };
+    if (!sDawnDownloadsRegistered && hasGame("dawndusk") &&
+        SohGui::mSohMenu->EnsureModSidebar("Enhancements", "Dawn & Dusk", CVAR_SETTING("Menu.EnhancementsSidebarSection"), 1)) {
+        WidgetPath dawn = { "Enhancements", "Dawn & Dusk", SECTION_COLUMN_1 };
+        SohGui::mSohMenu->AddWidget(dawn, "HD Textures", WIDGET_SEPARATOR_TEXT);
+        auto& base = SohGui::mSohMenu->AddWidget(dawn, "Dawn & Dusk HD downloads", WIDGET_CUSTOM);
+        base.customFunction = [](WidgetInfo&) {
+            ImGui::TextWrapped("Dawn & Dusk uses your shared OoT Reloaded textures. Unbound includes 77 texture mappings "
+                               "for this adventure. Skip this download if you already use OoT Reloaded.");
+            if (UIWidgets::Button("Install OoT Reloaded HD", UIWidgets::ButtonOptions().Color(THEME_COLOR))) {
+                ShowOotReloadedDownload();
+            }
+            ImGui::TextWrapped("Artwork by GhostlyDark and the OoT Reloaded contributors. Reopen Unbound after installation.");
+        };
+        sDawnDownloadsRegistered = true;
+    }
+    if (sMlDownloadsRegistered || !hasGame("missinglink")) return;
     WidgetPath path = { "Enhancements", "Missing Link", SECTION_COLUMN_1 };
     if (!SohGui::mSohMenu->HasModWidgetPath(path)) return;
-    const auto games = ModQuests_ListTitleChoices();
-    if (std::none_of(games.begin(), games.end(), [](const auto& game) { return game.key == "missinglink"; })) return;
     SohGui::mSohMenu->AddWidget(path, "HD Textures", WIDGET_SEPARATOR_TEXT);
     auto& widget = SohGui::mSohMenu->AddWidget(path, "Missing Link HD downloads", WIDGET_CUSTOM);
     widget.customFunction = [](WidgetInfo&) {
-        if (UIWidgets::Button("Missing Link HD textures...", UIWidgets::ButtonOptions().Color(THEME_COLOR))) {
+        ImGui::TextWrapped("OoT Reloaded supplies the base textures. Skip it if you already use it. "
+                           "The Missing Link pack adds textures specific to this adventure.");
+        if (UIWidgets::Button("Install OoT Reloaded HD", UIWidgets::ButtonOptions().Color(THEME_COLOR))) {
+            ShowOotReloadedDownload();
+        }
+        if (UIWidgets::Button("Install Missing Link HD", UIWidgets::ButtonOptions().Color(THEME_COLOR))) {
             ShowMissingLinkHdDownload();
         }
-        ImGui::TextWrapped("This supplement adds Missing Link-specific HD textures. For the full HD look, also install "
-                           "OoT Reloaded's Ship of Harkinian O2R in your mods folder, or use an existing shared graphics "
-                           "folder. Artwork by GhostlyDark and the OoT Reloaded contributors.");
-        if (UIWidgets::Button("Open OoT Reloaded downloads", UIWidgets::ButtonOptions().Color(THEME_COLOR))) {
-            SDL_OpenURL("https://evilgames.eu/texture-packs/oot-reloaded.htm");
-        }
+        ImGui::TextWrapped("Artwork by GhostlyDark and the OoT Reloaded contributors. Reopen Unbound after installation.");
     };
     sMlDownloadsRegistered = true;
 }
@@ -182,6 +200,7 @@ void AddMissingLinkDownloads() {
 void RegisterWidgets() {
 #ifdef __ANDROID__
     sMlDownloadsRegistered = false;
+    sDawnDownloadsRegistered = false;
 #endif
     for (const auto& sidebar : sSidebars) {
         AddSidebar(sidebar);
@@ -190,7 +209,7 @@ void RegisterWidgets() {
         AddWidget(widget);
     }
 #ifdef __ANDROID__
-    AddMissingLinkDownloads();
+    AddTextureDownloads();
 #endif
 }
 
@@ -285,7 +304,7 @@ bool ModMenu_RegisterSidebar(const char* section, const char* sidebar, const cha
     if (IsMenuBuilt()) {
         AddSidebar(sSidebars.back());
 #ifdef __ANDROID__
-        AddMissingLinkDownloads();
+        AddTextureDownloads();
 #endif
     }
     return true;

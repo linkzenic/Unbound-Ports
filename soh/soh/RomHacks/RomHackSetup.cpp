@@ -145,13 +145,22 @@ void MakeMissingLink(const Prepared& inputs, const fs::path& target) {
     if (!layer || !size) throw std::runtime_error(error[0] ? error : "The Missing Link build failed.");
     InstallArchive(target, layer.get(), size);
 }
+
+std::future<Prepared> work;
+const Game* selected = nullptr;
+fs::path target;
+std::string status;
+
+void BeginSetup(const Game* game, const fs::path& destination) {
+    selected = game;
+    target = destination;
+    status = std::string("Preparing ") + game->title + "...";
+    auto root = fs::path(Ship::Context::GetAppDirectoryPath());
+    work = std::async(std::launch::async, [game, root, destination] { return Prepare(*game, root, destination); });
+}
 } // namespace
 
-void RomHackSetup_Draw() {
-    static std::future<Prepared> work;
-    static const Game* selected = nullptr;
-    static fs::path target;
-    static std::string status;
+void RomHackSetup_Tick() {
     if (work.valid() && work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         try {
             auto result = work.get();
@@ -162,6 +171,34 @@ void RomHackSetup_Draw() {
             status = e.what();
         }
     }
+}
+
+#ifdef __TVOS__
+std::vector<RomHackChoice> RomHackSetup_Choices() {
+    std::vector<RomHackChoice> result;
+    for (const auto* game : {&dawn, &missing}) {
+        std::error_code ec;
+        result.push_back({game->title, fs::is_regular_file(ModLoader_GetModsDirectory() / game->archive, ec)});
+    }
+    return result;
+}
+
+bool RomHackSetup_Busy() { return work.valid(); }
+std::string RomHackSetup_Status() { return status; }
+void RomHackSetup_Start(const std::string& title) {
+    if (work.valid()) return;
+    for (const auto* game : {&dawn, &missing}) {
+        if (title != game->title) continue;
+        auto destination = ModLoader_GetModsDirectory() / game->archive;
+        std::error_code ec;
+        if (!fs::exists(destination, ec) && !ec) BeginSetup(game, destination);
+        return;
+    }
+}
+#endif
+
+void RomHackSetup_Draw() {
+    RomHackSetup_Tick();
     ImGui::TextWrapped("Set up a game from your Ocarina of Time USA 1.0 ROM. Unbound downloads the creator's patch and builds the game on this device.");
     ImGui::TextWrapped("New Master Quest is included with Unbound.");
     const auto mods = ModLoader_GetModsDirectory();
@@ -174,11 +211,7 @@ void RomHackSetup_Draw() {
         }
         ImGui::BeginDisabled(work.valid());
         if (ImGui::Button(game->title)) {
-            selected = game;
-            target = destination;
-            status = std::string("Preparing ") + game->title + "...";
-            auto root = fs::path(Ship::Context::GetAppDirectoryPath());
-            work = std::async(std::launch::async, [game, root, destination] { return Prepare(*game, root, destination); });
+            BeginSetup(game, destination);
         }
         ImGui::EndDisabled();
     }

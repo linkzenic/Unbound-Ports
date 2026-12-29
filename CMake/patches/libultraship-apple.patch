@@ -4339,11 +4339,14 @@ index 10153fd4..584a9904 100644
      // This must match the default font size, which is 13.0f.
      float baseFontSize = 13.0f;
      // FontAwesome fonts need to have their sizes reduced by 2.0f/3.0f in order to align correctly
-@@ -81,6 +87,9 @@ void Gui::Init() {
+@@ -81,6 +87,12 @@ void Gui::Init() {
      iconsConfig.MergeMode = true;
      iconsConfig.PixelSnapH = true;
      iconsConfig.GlyphMinAdvanceX = iconFontSize;
-+#ifdef __IOS__
++#if defined(__ANDROID__)
++    // Large touch menu headings reuse these glyphs. Keep their logical metrics unchanged.
++    iconsConfig.RasterizerDensity = 4.0f;
++#elif defined(__IOS__)
 +    iconsConfig.RasterizerDensity = 3.0f;
 +#endif
      mImGuiIo->Fonts->AddFontFromMemoryCompressedBase85TTF(fontawesome_compressed_data_base85, iconFontSize,
@@ -4359,9 +4362,7 @@ index 10153fd4..584a9904 100644
  #endif
  
      mImGuiIniPath = Context::GetPathRelativeToAppDirectory("imgui.ini");
-@@ -220,7 +232,11 @@ void Gui::DrawMenu() {
- 
-     const ImGuiViewport* viewport = ImGui::GetMainViewport();
+@@ -222,5 +234,9 @@ void Gui::DrawMenu() {
      ImGui::SetNextWindowPos(viewport->WorkPos);
 +#ifdef __IOS__
 +    ImGui::SetNextWindowSize(viewport->WorkSize);
