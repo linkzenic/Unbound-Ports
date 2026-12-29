@@ -77,7 +77,7 @@ jobs:
       - name: Generate ROM-free support archive
         run: |
           cmake -S . -B build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release
-          c++ -std=c++20 -DCVAR_PREFIX_SETTING='"gSettings"' -Isoh -Ilibultraship/include -Ibuild-host-tools/_deps/imgui-src tests/mobile_menu/PaletteTest.cpp -o "$RUNNER_TEMP/menu-palette"
+          c++ -std=c++20 -DCVAR_PREFIX_SETTING='"gSettings"' -Isoh -Ilibultraship/include -Ibuild-host-tools/_deps/imgui-src tests/mobile_menu/PaletteTest.cpp -lfmt -o "$RUNNER_TEMP/menu-palette"
           "$RUNNER_TEMP/menu-palette"
           c++ -std=c++20 -Isoh -Ibuild-host-tools/_deps/imgui-src tests/mobile_menu/SliderTest.cpp build-host-tools/_deps/imgui-src/imgui.cpp build-host-tools/_deps/imgui-src/imgui_draw.cpp build-host-tools/_deps/imgui-src/imgui_tables.cpp build-host-tools/_deps/imgui-src/imgui_widgets.cpp -o "$RUNNER_TEMP/menu-slider"
           "$RUNNER_TEMP/menu-slider"
